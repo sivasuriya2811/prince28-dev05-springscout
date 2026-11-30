@@ -577,3 +577,11 @@ Spot checks (5 per strategy, seed 11). For each: could it answer a question on i
 
 - **What went wrong:** Running `scripts/chunk_corpus.py` hit a `ModuleNotFoundError: No module named 'springscout.db.chunks'` first, and then took ~110–275 seconds instead of ~1 second.
 - **How I fixed it:** Created the missing `src/springscout/db/chunks.py` repository file, and realized the slower runtime was due to network round-trip latency against our remote hosted PostgreSQL database across 163 documents rather than a bug—letting both commands finish populated all chunks cleanly.
+
+
+### Stretch tasks
+
+1. **Try a third size (250 tokens vs. 400 tokens):** Lowering the limit from `400` to `250` increased `structure` chunks from **2,027** to **2,582** (and parent blocks from **386** to **601**), dropped the median size from **245** to **190 tokens**, and reduced chunks over 400 tokens from **78** to **21**. Restored `400` tokens so multi-paragraph explanations and code examples stay together without splitting prose across extra chunks for tomorrow's embeddings.
+2. **The worst document:** `documentation/spring-boot-docs/src/docs/antora/modules/ROOT/pages/redirect.adoc` accounts for the largest share of chunks (`9%` under `structure`, `14%` under `fixed`), consisting entirely of Antora `#anchor` redirect mappings with `(no heading)`. It contains zero explanatory prose or configuration guidance and should be excluded during manifest planning rather than chunked.
+3. **A table question:** `structure` preserves **23 `table` chunks** as atomic blocks so column headers stay attached to every data row, whereas `fixed` slices mid-table and leaves orphaned rows without column headers.
+4. **Semantic chunking, on paper:** Embedding every sentence per page just to detect cosine-similarity drops adds 10–25x more embedding calls, latency, and API cost during ingestion plus fragile threshold tuning. Structural chunking already captures clean section boundaries at zero cost, and tomorrow's chunk-level embeddings provide semantic retrieval on top of those clean boundaries for free.
