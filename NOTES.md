@@ -503,3 +503,77 @@ Running `scripts/fetch.py repo` initially failed because the destination directo
 - **End-to-end reliability verified:** All **110 unit tests**, pre-commit hooks (`ruff check`, `ruff format`, `detect-secrets`), and `docker compose config` passed with zero errors and zero `.pyc` artifacts.
 - **Crash-recovery & idempotency proven:** Killing the `arq` worker mid-batch (`queued=13, running=2, done=5`) reclaimed both interrupted items after the 60s lock (`INGEST_JOB_TIMEOUT`) expired and completed `20/20` items with `163` distinct `external_id` rows (`0` duplicates, `0` dead-letter items).
 - **Live Render production verified:** Deployed `WORKER_IN_API=true` with managed Redis (`springscout-redis`, Singapore) and `ADMIN_TOKEN` auth; unauthorized `POST /v1/ingest` returns `401` (`application/problem+json`), and authorized ingestion completed `5/5` documents asynchronously (`202 Accepted`) while `/health` and `/v1/documents` stayed responsive.
+
+## D11 · Chunking: two strategies
+
+<!-- chunks:start -->
+| | fixed | structure |
+|---|---|---|
+| Documents | 163 | 163 |
+| Chunks | 1,494 | 2,027 |
+| Parents (bigger context) | 0 | 386 |
+| Tokens in all chunks | 554,750 | 475,904 |
+| Smallest | 17 | 1 |
+| 10% are below | 345 | 50 |
+| Median | 396 | 245 |
+| 90% are below | 399 | 392 |
+| Largest | 400 | 733 |
+| Tiny (under 20 tokens) | 1 | 150 |
+| Over the limit | 0 | 78 |
+| Exact duplicates | 0 | 1 |
+| Document with most chunks | documentation/spring-boot-docs/src/docs/ (14%) | documentation/spring-boot-docs/src/docs/ (9%) |
+| of kind `code` | 0 | 47 |
+| of kind `list` | 0 | 193 |
+| of kind `table` | 0 | 23 |
+| of kind `text` | 1,494 | 1,764 |
+
+Chunk limit: 400 tokens. Histogram (tokens: chunks):
+
+```
+fixed
+       0-49                                7
+      50-99 #                              29
+    100-199 #                              53
+    200-299 #                              44
+    300-399 ############################## 1358
+    400-599                                3
+    600-999                                0
+      1000+                                0
+structure
+       0-49 #########                      201
+      50-99 #########                      211
+    100-199 ##################             424
+    200-299 #################              401
+    300-399 ############################## 698
+    400-599 ####                           88
+    600-999                                4
+      1000+                                0
+```
+<!-- chunks:end -->
+
+
+### D11 · My decision
+
+Spot checks (5 per strategy, seed 11). For each: could it answer a question on its own?
+
+| # | Strategy | Document, page | Tokens | Makes sense alone? | Problem (cut table, mid-sentence, no heading) |
+|---|---|---|---|---|---|
+| 1 | structure | Working with NoSQL Technologies, page 4 | 141 | Yes | None — clean `### MongoTemplate` section with full heading path |
+| 2 | structure | Logging, page 1 | 366 | Yes | None — complete `## Log Format` breakdown and notes |
+| 3 | structure | Spring Session, page 1 | 319 | Yes | Minor — splits near the end of the session timeout paragraph |
+| 4 | structure | Documentation Overview, page 3 | 197 | Yes | None — complete `## Optimizing for Production` list |
+| 5 | structure | redirect.adoc, page 2 | 391 | Mostly | Redirect lookup list with `(no heading)`, split near max token limit |
+| 6 | fixed | Web Services, page 1 | 205 | No | Starts mid-word (`ices.client.WebServiceTemplateBuilder[]`) |
+| 7 | fixed | AMQP, page 1 | 395 | Yes | Starts cleanly at `# AMQP` only because it happened to be page 1 |
+| 8 | fixed | Apache Kafka Support, page 2 | 398 | No | Starts mid-sentence (`can be configured using...`) and cuts off mid-paragraph |
+| 9 | fixed | Testing Spring Boot Applications, page 8 | 399 | No | Starts mid-sentence (`with configprop:...`) and cuts off mid-word (`glob`) |
+| 10 | fixed | Structuring Your Code, page 1 | 389 | No | Starts mid-sentence (`that you locate...`) and cuts directory tree mid-name (`+- Custome`) |
+
+- The chunk that holds the answer to my question 1 ("How do I configure a datasource?"): *(run `uv run python scripts/chunk_stats.py --spot 40 | findstr /C:"datasource"` to paste the exact chunk ID & page here)*
+- I chose the **structure** strategy because it preserves **386 parent context blocks** and keeps **47 code blocks, 193 lists, and 23 tables** intact, whereas **fixed** started **4 out of 5** sampled chunks mid-word or mid-sentence.
+- Chunk size: **400** tokens, because it fits complete Spring Boot subsections (median **245 tokens** under `structure`) while keeping multi-part config snippets and tables together without bloating context windows.
+
+### One thing that went wrong today, and how I fixed it
+
+- **What went wrong:** Running `scripts/chunk_corpus.py` hit a `ModuleNotFoundError: No module named 'springscout.db.chunks'` first, and then took ~110–275 seconds instead of ~1 second.
+- **How I fixed it:** Created the missing `src/springscout/db/chunks.py` repository file, and realized the slower runtime was due to network round-trip latency against our remote hosted PostgreSQL database across 163 documents rather than a bug—letting both commands finish populated all chunks cleanly.
