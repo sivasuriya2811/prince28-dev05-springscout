@@ -585,3 +585,16 @@ Spot checks (5 per strategy, seed 11). For each: could it answer a question on i
 2. **The worst document:** `documentation/spring-boot-docs/src/docs/antora/modules/ROOT/pages/redirect.adoc` accounts for the largest share of chunks (`9%` under `structure`, `14%` under `fixed`), consisting entirely of Antora `#anchor` redirect mappings with `(no heading)`. It contains zero explanatory prose or configuration guidance and should be excluded during manifest planning rather than chunked.
 3. **A table question:** `structure` preserves **23 `table` chunks** as atomic blocks so column headers stay attached to every data row, whereas `fixed` slices mid-table and leaves orphaned rows without column headers.
 4. **Semantic chunking, on paper:** Embedding every sentence per page just to detect cosine-similarity drops adds 10–25x more embedding calls, latency, and API cost during ingestion plus fragile threshold tuning. Structural chunking already captures clean section boundaries at zero cost, and tomorrow's chunk-level embeddings provide semantic retrieval on top of those clean boundaries for free.
+
+
+### D12 · Embeddings
+
+- First full run: **2,026** chunk texts, **127** requests, **19.2** min (`1,151s` on `local:BAAI/bge-small-en-v1.5`). Second run: embedded=**0** requests=**0** (the cache hit)
+- I chose **local:BAAI/bge-small-en-v1.5** at **384** numbers because it achieved the highest ranking precision (**MRR 0.917** vs. **0.694** when Matryoshka-sliced to 128 numbers, with only **3.1 MB** vector storage for all 2,026 chunks and zero API quota limits) (hit@5 **0.917** against **0.917** at 128 dims).
+- A question both models got wrong: **"What is the Spring Boot 3 Java baseline?"**. Why (the chunk, the question, or the model?): **The question phrasing** — `"Java baseline"` is abstract shorthand that matched a general overview chunk in `Testing Spring Boot Applications` (`0.816`), whereas rephrasing the same intent as `"Which Java version is required to run Spring Boot 3 applications?"` hit `System Requirements` page 1 at Rank #1 (`0.832`).
+- Best score of my unanswerable question 6: **0.673** . Lowest best score of an answerable one: **0.757**
+
+### One thing that went wrong today, and how I fixed it
+
+- **What went wrong:** `gemini-embedding-001` hit a `429` free-tier daily quota error mid-run after saving `912 / 2,026` chunks, and initially pasting `test_evalset.py` into `tests/unit/test_embed.py` caused a `ModuleNotFoundError: No module named 'springscout.retrieval'` during test collection.
+- **How I fixed it:** Separated `tests/unit/test_embed.py` and `tests/unit/test_evalset.py` cleanly, verified `embedding_cache` safely persisted all partial API progress (`ON CONFLICT DO NOTHING`) without duplicate calls, and installed the optional `local` dependency group (`fastembed`) to embed all `2,026` chunks locally via `local:BAAI/bge-small-en-v1.5` (`0` requests on re-run) for a complete, quota-free model comparison.

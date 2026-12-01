@@ -1,0 +1,14 @@
+{"q": "How do I configure a datasource connection pool in Spring Boot?", "expect": [{"doc": "SQL Databases", "page": 2}, {"doc": "SQL Databases", "page": 3}]}
+{"q": "What is the Spring Boot 3 Java baseline?", "expect": [{"doc": "System Requirements", "page": 1}]}
+{"q": "What happened to the javax.* packages in Spring Boot 3?", "expect": [{"doc": "Build", "page": 5}, {"doc": "Externalized Configuration", "page": 27}]}
+{"q": "Our Spring Boot 2.7 app uses spring-security with WebSecurityConfigurerAdapter, javax.persistence and actuator. List every change needed to move to 3.3 and the order to do it.", "expect": [{"doc": "Security", "page": 1}, {"doc": "Spring Security", "page": 1}, {"doc": "Endpoints", "page": 1}]}
+{"q": "Compare RestTemplate, WebClient and RestClient for a new service.", "expect": [{"doc": "Servlet Web Applications", "page": 11}, {"doc": "HTTP Clients", "page": 1}]}
+{"q": "Why does our client's app fail in their UAT environment?", "expect": []}
+{"q": "How do I configure custom log output format and file rotation in Spring Boot?", "expect": [{"doc": "Logging", "page": 1}, {"doc": "Logging", "page": 3}]}
+{"q": "How do I configure Apache Kafka producers and consumers in Spring Boot?", "expect": [{"doc": "Apache Kafka Support", "page": 1}, {"doc": "Apache Kafka Support", "page": 2}]}
+{"q": "How do I enable Spring Session with JDBC or Redis in a servlet web application?", "expect": [{"doc": "Spring Session", "page": 1}, {"doc": "Servlet Web Applications", "page": 19}]}
+{"q": "How do I write slice tests for MongoDB repositories using @DataMongoTest and MongoTemplate?", "expect": [{"doc": "Testing Spring Boot Applications", "page": 24}, {"doc": "Testing Spring Boot Applications", "page": 28}]}
+{"q": "How do I tune HikariCP maximum pool size and connection timeout properties?", "expect": [{"doc": "SQL Databases", "page": 2}, {"doc": "SQL Databases", "page": 3}]}
+{"q": "Which Java version is required to run Spring Boot 3 applications?", "expect": [{"doc": "System Requirements", "page": 1}]}
+{"q": "How do I expose and secure Spring Boot Actuator HTTP endpoints?", "expect": [{"doc": "Endpoints", "page": 1}, {"doc": "Endpoints", "page": 2}]}
+{"q": "What is the internal VPN password for our Chennai UAT staging server?", "expect": []}
