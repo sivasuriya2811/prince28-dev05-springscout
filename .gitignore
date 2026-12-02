@@ -19,3 +19,6 @@ data/raw/
 .coverage
 htmlcov/
 eval/cache/
+
+__pycache__/
+*.py[cod]

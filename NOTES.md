@@ -586,15 +586,40 @@ Spot checks (5 per strategy, seed 11). For each: could it answer a question on i
 3. **A table question:** `structure` preserves **23 `table` chunks** as atomic blocks so column headers stay attached to every data row, whereas `fixed` slices mid-table and leaves orphaned rows without column headers.
 4. **Semantic chunking, on paper:** Embedding every sentence per page just to detect cosine-similarity drops adds 10–25x more embedding calls, latency, and API cost during ingestion plus fragile threshold tuning. Structural chunking already captures clean section boundaries at zero cost, and tomorrow's chunk-level embeddings provide semantic retrieval on top of those clean boundaries for free.
 
+## D12 · Embedding models compared
+
+<!-- embeddings:start -->
+| Model @ size | Hit@5 | MRR | Vectors | MB | ms per question | Best score: answerable (median) | unanswerable (max) |
+|---|---|---|---|---|---|---|---|
+| local:BAAI/bge-small-en-v1.5 @ 384 | 92% | 0.93 | 2,027 | 3.1 | 8 | 0.83 | 0.67 |
+| gemini-embedding-001 @ 768 | 83% | 0.74 | 2,027 | 6.2 | 152 | 0.78 | 0.61 |
+
+Rank of the first right chunk for every question (- = not in the top 20):
+
+| # | Question | local:BAAI/bge-small-en-v1.5 @ 384 | gemini-embedding-001 @ 768 |
+|---|---|---|---|
+| 1 | How do I configure a datasource connection pool in Spring Boot? | 1 | 1 |
+| 2 | What is the Spring Boot 3 Java baseline? | 7 | 2 |
+| 3 | What happened to the javax.* packages in Spring Boot 3? | 1 | - |
+| 4 | Our Spring Boot 2.7 app uses spring-security with WebSecurityConfigure | 1 | 1 |
+| 5 | Compare RestTemplate, WebClient and RestClient for a new service. | 1 | 9 |
+| 6 | How do I configure custom log output format and file rotation in Sprin | 1 | 1 |
+| 7 | How do I configure Apache Kafka producers and consumers in Spring Boot | 1 | 1 |
+| 8 | How do I enable Spring Session with JDBC or Redis in a servlet web app | 1 | 1 |
+| 9 | How do I write slice tests for MongoDB repositories using @DataMongoTe | 1 | 1 |
+| 10 | How do I tune HikariCP maximum pool size and connection timeout proper | 1 | 1 |
+| 11 | Which Java version is required to run Spring Boot 3 applications? | 1 | 1 |
+| 12 | How do I expose and secure Spring Boot Actuator HTTP endpoints? | 1 | 4 |
+<!-- embeddings:end -->
 
 ### D12 · Embeddings
 
 - First full run: **2,026** chunk texts, **127** requests, **19.2** min (`1,151s` on `local:BAAI/bge-small-en-v1.5`). Second run: embedded=**0** requests=**0** (the cache hit)
-- I chose **local:BAAI/bge-small-en-v1.5** at **384** numbers because it achieved the highest ranking precision (**MRR 0.917** vs. **0.694** when Matryoshka-sliced to 128 numbers, with only **3.1 MB** vector storage for all 2,026 chunks and zero API quota limits) (hit@5 **0.917** against **0.917** at 128 dims).
-- A question both models got wrong: **"What is the Spring Boot 3 Java baseline?"**. Why (the chunk, the question, or the model?): **The question phrasing** — `"Java baseline"` is abstract shorthand that matched a general overview chunk in `Testing Spring Boot Applications` (`0.816`), whereas rephrasing the same intent as `"Which Java version is required to run Spring Boot 3 applications?"` hit `System Requirements` page 1 at Rank #1 (`0.832`).
+- I chose **local:BAAI/bge-small-en-v1.5** at **384** numbers because it achieved higher retrieval quality (**Hit@5 92% / MRR 0.93**), runs **19x faster** per query (**8 ms** vs. **152 ms**), uses half the vector storage (**3.1 MB** vs. **6.2 MB**), and has zero API quota limits (hit@5 **92%** / MRR **0.93** against **83%** / MRR **0.74** for `gemini-embedding-001` @ 768).
+- A question both models struggled on: **"What is the Spring Boot 3 Java baseline?"** (Rank **#7** on `bge-small` and **#2** on `gemini-embedding-001`). Why (the chunk, the question, or the model?): **The question phrasing** — `"Java baseline"` is abstract shorthand that caused `bge-small` to rank `Testing Spring Boot Applications` (`0.816`) ahead of `System Requirements` p.1, whereas rephrasing the exact same intent as `"Which Java version is required to run Spring Boot 3 applications?"` (Q11) hit `System Requirements` p.1 at **Rank #1** on both models.
 - Best score of my unanswerable question 6: **0.673** . Lowest best score of an answerable one: **0.757**
 
 ### One thing that went wrong today, and how I fixed it
 
 - **What went wrong:** `gemini-embedding-001` hit a `429` free-tier daily quota error mid-run after saving `912 / 2,026` chunks, and initially pasting `test_evalset.py` into `tests/unit/test_embed.py` caused a `ModuleNotFoundError: No module named 'springscout.retrieval'` during test collection.
-- **How I fixed it:** Separated `tests/unit/test_embed.py` and `tests/unit/test_evalset.py` cleanly, verified `embedding_cache` safely persisted all partial API progress (`ON CONFLICT DO NOTHING`) without duplicate calls, and installed the optional `local` dependency group (`fastembed`) to embed all `2,026` chunks locally via `local:BAAI/bge-small-en-v1.5` (`0` requests on re-run) for a complete, quota-free model comparison.
+- **How I fixed it:** Separated `tests/unit/test_embed.py` and `tests/unit/test_evalset.py` cleanly, verified `embedding_cache` safely persisted all partial API progress (`ON CONFLICT DO NOTHING`) without duplicate calls, completed the remaining `gemini-embedding-001` chunks via a fresh API quota, and ran a full 2,027-vector comparison against `local:BAAI/bge-small-en-v1.5` (`0` requests on cache hit).
