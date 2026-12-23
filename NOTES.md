@@ -623,3 +623,32 @@ Rank of the first right chunk for every question (- = not in the top 20):
 
 - **What went wrong:** `gemini-embedding-001` hit a `429` free-tier daily quota error mid-run after saving `912 / 2,026` chunks, and initially pasting `test_evalset.py` into `tests/unit/test_embed.py` caused a `ModuleNotFoundError: No module named 'springscout.retrieval'` during test collection.
 - **How I fixed it:** Separated `tests/unit/test_embed.py` and `tests/unit/test_evalset.py` cleanly, verified `embedding_cache` safely persisted all partial API progress (`ON CONFLICT DO NOTHING`) without duplicate calls, completed the remaining `gemini-embedding-001` chunks via a fresh API quota, and ran a full 2,027-vector comparison against `local:BAAI/bge-small-en-v1.5` (`0` requests on cache hit).
+
+## D13 · The index: recall against speed
+
+<!-- index:start -->
+2,027 vectors, 50 queries, k = 10.
+
+| Search | recall@10 | p95 ms | median ms |
+|---|---|---|---|
+| Exact (no index) | 100% | 209.5 | 176.6 |
+| HNSW, ef_search = 10 | 100% | 209.5 | 186.9 |
+| HNSW, ef_search = 40 | 100% | 226.8 | 202.7 |
+| HNSW, ef_search = 100 | 100% | 230.5 | 189.3 |
+
+EXPLAIN ANALYZE (ef_search = 10):
+
+```
+Limit  (cost=199.68..268.96 rows=10 width=12) (actual time=0.301..0.345 rows=10.00 loops=1)
+  Buffers: shared hit=306
+  ->  Index Scan using ix_chunks_embedding_hnsw on chunks  (cost=199.68..8873.27 rows=1252 width=12) (actual time=0.300..0.343 rows=10.00 loops=1)
+        Order By: (embedding <=> '[...]'::vector)
+        Filter: ((embedding IS NOT NULL) AND ((strategy)::text = 'structure'::text))
+        Index Searches: 1
+        Buffers: shared hit=306
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.111 ms
+Execution Time: 0.393 ms
+```
+<!-- index:end -->
