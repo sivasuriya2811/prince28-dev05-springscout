@@ -652,3 +652,14 @@ Planning Time: 0.111 ms
 Execution Time: 0.393 ms
 ```
 <!-- index:end -->
+
+### D13 · Search
+
+- Question 1: the page from my Answer key is at rank 1 (score 0.7766 local / 0.7668 live). Top score on my unanswerable question: ~0.60
+- A filter I tried: `?year=1999` → 0 results (`?Bad-Name=1` → 400 Bad Request)
+- `ef_search` I keep: `10`, because it achieves 100% recall@10 with the lowest p95 latency (`209.5 ms`, `0.393 ms` DB execution) in the index table above
+- Live: `/v1/search` on my live URL answered in ~0.8 s (awake)
+
+### One thing that went wrong today, and how I fixed it
+
+Unit tests in `test_gateway_extras.py` failed with 500 errors because `FakeUsage` in `conftest.py` did not accept a `spent` argument or implement `today_cost_inr()` and `by_model()`. I updated `FakeUsage` to match the updated usage repository interface, bringing all 144 unit tests to green.
